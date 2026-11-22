@@ -13,6 +13,8 @@ import OrderDetailPage from "./pages/dashboard/component/OrderDetailpage";
 import RequireAuth from "./context/RequireAuth";
 import ProtectedRoute from "./components/ProtectedRoute";
 import ResetPasswordPage from "./pages/auth/ResetPasswordPage";
+import { TawkProvider } from "./components/chat/ChatWidget";
+import { useAuth } from "./context/AuthContext";
 
 function NotificationDetailsRoute() {
   const { notifications, markNotificationAsRead, deleteNotification } =
@@ -28,31 +30,34 @@ function NotificationDetailsRoute() {
 }
 
 function App() {
+  const { user } = useAuth();
   return (
     <Router>
-      <Routes>
-        <Route path="/" element={<Login />} />
-        <Route path="/signUp" element={<Signup />} />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
-        <Route path="/otp" element={<Otp />} />
-        <Route element={<RequireAuth />}>
-          <Route path="/profile" element={<ProfileContent />} />
-        </Route>
-
-        {/* Needs a valid session AND a completed profile */}
-        <Route element={<ProtectedRoute />}>
-          <Route element={<Layout />}>
-            <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/orders/:id" element={<OrderDetailPage />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route
-              path="/notifications/:id"
-              element={<NotificationDetailsRoute />}
-            />
+      <TawkProvider user={user}>
+        <Routes>
+          <Route path="/" element={<Login />} />
+          <Route path="/signUp" element={<Signup />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/otp" element={<Otp />} />
+          <Route element={<RequireAuth />}>
+            <Route path="/profile" element={<ProfileContent />} />
           </Route>
-        </Route>
-      </Routes>
+
+          {/* Needs a valid session AND a completed profile */}
+          <Route element={<ProtectedRoute />}>
+            <Route element={<Layout />}>
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/orders/:id" element={<OrderDetailPage />} />
+              <Route path="/settings" element={<Settings />} />
+              <Route
+                path="/notifications/:id"
+                element={<NotificationDetailsRoute />}
+              />
+            </Route>
+          </Route>
+        </Routes>
+      </TawkProvider>
     </Router>
   );
 }
