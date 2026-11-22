@@ -33,32 +33,27 @@ const Stats = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    // Wait for the initial auth check (/profile) to resolve before deciding
-    // whether the user is signed in — otherwise we'd flash "not found" on
-    // every page load while that request is still in flight.
-    if (authLoading) return;
+  // Derived from auth state, so no setState is needed in the effect.
+  const notSignedIn = !authLoading && !user;
 
-    if (!user) {
-      setError("You're not signed in. Please log in again.");
-      setLoading(false);
-      return;
-    }
+  useEffect(() => {
+    // Wait for the initial auth check (/profile) to resolve, and skip
+    // fetching when there is no user.
+    if (authLoading || !user) return;
 
     const distributorId = user._id;
-
 
     const fetchAllStats = async () => {
       try {
         setLoading(true);
         setError(null);
-        
+
         const [assignedRes, confirmedRes, pendingRes, commissionRes] =
           await Promise.allSettled([
-            fetchAssignedOrders(distributorId ),
-            fetchTotalConfirmedOrders(distributorId ),
-            fetchTotalPendingOrders(distributorId ),
-            fetchTotalCommission(distributorId ),
+            fetchAssignedOrders(distributorId),
+            fetchTotalConfirmedOrders(distributorId),
+            fetchTotalPendingOrders(distributorId),
+            fetchTotalCommission(distributorId),
           ]);
 
         setStats({
@@ -108,6 +103,16 @@ const Stats = () => {
 
     fetchAllStats();
   }, [authLoading, user]);
+
+  // Must come before the `loading` check: loading starts as true and is
+  // never cleared when there is no user.
+  if (notSignedIn) {
+    return (
+      <div className="text-red-500 p-4">
+        You're not signed in. Please log in again.
+      </div>
+    );
+  }
 
   if (loading) {
     return (

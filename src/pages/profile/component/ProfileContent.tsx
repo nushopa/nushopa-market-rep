@@ -33,22 +33,20 @@ const ProfileContent = () => {
   const [errors, setErrors] = useState<ProfileFormErrors>({});
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState<string>("");
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null); // FIX: preview of chosen picture
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  // Tracks the live object URL so it can be revoked when replaced/unmounted.
+  const previewUrlRef = React.useRef<string | null>(null);
 
   const navigate = useNavigate();
   const { setUser } = useAuth();
 
-  // FIX: create/revoke the preview URL whenever the picture changes
+  // Revoke the last preview URL on unmount only.
   useEffect(() => {
-    if (!form.profilePicture) {
-      setPreviewUrl(null);
-      return;
-    }
-    const url = URL.createObjectURL(form.profilePicture);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [form.profilePicture]);
+    return () => {
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    };
+  }, []);
 
   const validate = (): ProfileFormErrors => {
     const e: ProfileFormErrors = {};
@@ -99,7 +97,6 @@ const ProfileContent = () => {
       );
     }
     if (!uploadPreset) {
-      // FIX: message now names the variable the code actually reads
       throw new Error("VITE_UPLOAD_PRESET is not set in your .env file.");
     }
 
@@ -137,6 +134,13 @@ const ProfileContent = () => {
       }));
       return;
     }
+
+    // Swap the preview URL here (an event handler), not in an effect.
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    const url = file ? URL.createObjectURL(file) : null;
+    previewUrlRef.current = url;
+    setPreviewUrl(url);
+
     set("profilePicture", file);
   };
 
@@ -218,7 +222,6 @@ const ProfileContent = () => {
             Profile Picture
           </h3>
           <div className="flex flex-col items-center mb-4">
-            {/* FIX: clicking now opens the file picker */}
             <div
               className="relative group inline-block cursor-pointer"
               onClick={() => !loading && fileInputRef.current?.click()}
@@ -268,7 +271,7 @@ const ProfileContent = () => {
             className="hidden"
             onChange={(e) => {
               handleImageChange(e.target.files?.[0] ?? null);
-              e.target.value = ""; // FIX: allow re-selecting the same file
+              e.target.value = ""; // allow re-selecting the same file
             }}
           />
         </section>

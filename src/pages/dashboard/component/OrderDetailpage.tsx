@@ -49,6 +49,11 @@ const mapToMappedOrder = (o: AssignedOrder): MappedOrder => {
   };
 };
 
+interface LoadResult {
+  order: MappedOrder | null;
+  error: string | null;
+}
+
 const OrderDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -58,47 +63,79 @@ const OrderDetailPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchOrder = useCallback(
-    async (showSpinner = true) => {
-      if (!user) return;
-      try {
-        if (showSpinner) setLoading(true);
-        setError(null);
+  // Derived from auth state, so no setState is needed in the effect.
+  const notSignedIn = !authLoading && !user;
 
-        const response = await fetchDistributorAssignedOrders(user._id);
-        if (response.success && response.data?.assignedOrders) {
-          const found = response.data.assignedOrders.find(
-            (o: AssignedOrder) => o.orderID === id || o._id === id,
-          );
-          if (found) setOrder(mapToMappedOrder(found));
-          else setError("Order not found.");
-        } else {
-          setError(response.message || "Failed to fetch order.");
-        }
-      } catch (err: unknown) {
-        console.error("Error fetching order:", err);
-        setError(
-          axios.isAxiosError(err)
-            ? err.response?.data?.message ||
-                "An error occurred while fetching the order."
-            : "An unexpected error occurred.",
+  // Pure fetch: returns a result and never touches state.
+  const loadOrder = useCallback(async (): Promise<LoadResult> => {
+    if (!user) return { order: null, error: null };
+    try {
+      const response = await fetchDistributorAssignedOrders(user._id);
+      if (response.success && response.data?.assignedOrders) {
+        const found = response.data.assignedOrders.find(
+          (o: AssignedOrder) => o.orderID === id || o._id === id,
         );
-      } finally {
-        setLoading(false);
+        return found
+          ? { order: mapToMappedOrder(found), error: null }
+          : { order: null, error: "Order not found." };
       }
-    },
-    [user, id],
-  );
-
-  useEffect(() => {
-    if (authLoading) return;
-    if (!user) {
-      setError("You're not signed in. Please log in again.");
-      setLoading(false);
-      return;
+      return {
+        order: null,
+        error: response.message || "Failed to fetch order.",
+      };
+    } catch (err: unknown) {
+      console.error("Error fetching order:", err);
+      return {
+        order: null,
+        error: axios.isAxiosError(err)
+          ? err.response?.data?.message ||
+            "An error occurred while fetching the order."
+          : "An unexpected error occurred.",
+      };
     }
-    fetchOrder();
-  }, [authLoading, user, fetchOrder]);
+  }, [user, id]);
+
+  // Initial load: state is only set after the await, inside .then().
+  useEffect(() => {
+    if (authLoading || !user) return;
+
+    let cancelled = false;
+    loadOrder().then((result) => {
+      if (cancelled) return;
+      setOrder(result.order);
+      setError(result.error);
+      setLoading(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, user, loadOrder]);
+
+  // Silent refresh after a status update (called from an event, not an effect).
+  const refreshOrder = async () => {
+    const result = await loadOrder();
+    if (result.order) setOrder(result.order);
+    setError(result.error);
+  };
+
+  // Must come before the `loading` check: loading starts as true and is
+  // never cleared when there is no user.
+  if (notSignedIn) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4">
+        <p className="text-red-500">
+          You're not signed in. Please log in again.
+        </p>
+        <button
+          onClick={() => navigate("/dashboard")}
+          className="px-5 py-2 text-sm font-medium bg-black text-white rounded-xl hover:bg-gray-800 transition-colors"
+        >
+          Back to Orders
+        </button>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
@@ -136,7 +173,7 @@ const OrderDetailPage: React.FC = () => {
         <OrderStatusUpdater
           orderID={order.id}
           currentStatus={order.status}
-          onUpdated={() => fetchOrder(false)}
+          onUpdated={refreshOrder}
         />
       </div>
 

@@ -18,24 +18,20 @@ const OrderTable = () => {
 
   const itemsPerPage = 10;
 
-  useEffect(() => {
-    if (authLoading) return;
+  // Derived from auth state, so no setState is needed in the effect.
+  const notSignedIn = !authLoading && !user;
 
-    if (!user) {
-      setError("You're not signed in. Please log in again.");
-      setLoading(false);
-      return;
-    }
+  useEffect(() => {
+    if (authLoading || !user) return;
 
     const distributorId = user._id;
-
 
     const fetchOrders = async () => {
       try {
         setLoading(true);
         setError(null);
 
-        const response = await fetchDistributorAssignedOrders(distributorId );
+        const response = await fetchDistributorAssignedOrders(distributorId);
         if (response.success && response.data?.assignedOrders) {
           setOrders(response.data.assignedOrders);
         } else {
@@ -85,6 +81,16 @@ const OrderTable = () => {
         return "text-gray-700 bg-gray-100";
     }
   };
+
+  // Must come before the `loading` check: loading starts as true and is
+  // never cleared when there is no user.
+  if (notSignedIn) {
+    return (
+      <div className="text-center py-12 text-red-500">
+        You're not signed in. Please log in again.
+      </div>
+    );
+  }
 
   if (loading) {
     return (
