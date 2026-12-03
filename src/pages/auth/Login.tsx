@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { AxiosError } from "axios";
 import AuthLayout from "../component/layout/AuthLayout";
@@ -20,6 +20,7 @@ const LoginPage: React.FC = () => {
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const navigate = useNavigate();
+  const location = useLocation();
   const { setUser } = useAuth();
 
   const login = useLogin();
@@ -62,9 +63,19 @@ const LoginPage: React.FC = () => {
         toast.success("Login successful!");
 
         if (normalizedUser?.profile_completed) {
-          navigate("/dashboard");
+          const from = location.state?.from;
+          const target =
+            typeof from === "string" &&
+            from.startsWith("/") &&
+            !from.startsWith("//")
+              ? from
+              : "/dashboard";
+          navigate(target, { replace: true });
         } else {
-          navigate("/profile");
+          navigate("/profile", {
+            replace: true,
+            state: { returnTo: location.state?.from },
+          });
         }
       },
       onError: (err: AxiosError<ApiErrorResponse>) => {

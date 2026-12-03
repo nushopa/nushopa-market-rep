@@ -6,7 +6,7 @@ import SelectInput from "../../component/customeComp/SelectInput";
 import { updateMarketRepProfile } from "../../../api/authApi";
 import type { ProfileFormData, ProfileFormErrors } from "./types";
 import { ID_TYPES, NIGERIAN_STATES } from "./data";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import UserLayout from "../../dashboard/component/UserLayout";
 import { useAuth } from "../../../context/AuthContext";
 import { normalizeUser } from "../../../utils/normalizeUser";
@@ -39,6 +39,7 @@ const ProfileContent = () => {
   const previewUrlRef = React.useRef<string | null>(null);
 
   const navigate = useNavigate();
+  const location = useLocation();
   const { setUser } = useAuth();
 
   // Revoke the last preview URL on unmount only.
@@ -191,7 +192,14 @@ const ProfileContent = () => {
         setUser(normalizeUser(response.profile));
       }
 
-      navigate("/dashboard", { replace: true });
+      const returnTo = location.state?.returnTo;
+      const target =
+        typeof returnTo === "string" &&
+        returnTo.startsWith("/") &&
+        !returnTo.startsWith("//")
+          ? returnTo
+          : "/dashboard";
+      navigate(target, { replace: true });
     } catch (err: unknown) {
       const errorMessage =
         err instanceof Error
