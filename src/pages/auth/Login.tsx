@@ -50,6 +50,12 @@ const LoginPage: React.FC = () => {
         const role = data?.user?.role;
         if (role !== MARKET_REP_ROLE) {
           await logoutUser().catch(() => {});
+          // iOS keeps the token in localStorage; drop it so it cannot linger.
+          localStorage.removeItem("token");
+          localStorage.removeItem("userId");
+          localStorage.removeItem("authUser");
+          setUser(null);
+
           toast.error(
             "Access denied. This portal is for Market Representatives only.",
           );
