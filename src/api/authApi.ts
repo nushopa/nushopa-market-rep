@@ -44,6 +44,8 @@ export interface PhoneOtpResponse {
   message: string;
   expiresInSeconds?: number;
   resendAfterSeconds?: number;
+  devCode?: string;
+  delivery?: "sms" | "email" | "development";
 }
 
 export interface UpdateMarketRepProfileResponse {

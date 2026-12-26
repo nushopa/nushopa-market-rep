@@ -4,6 +4,7 @@ import { toast } from "react-toastify";
 import { AxiosError } from "axios";
 import AuthLayout from "../component/layout/AuthLayout";
 import { InputField } from "../component/customeComp/InputField";
+import OtpInput from "../component/customeComp/OtpInput";
 import CustomButton from "../component/CustomButton";
 import { usePhoneLogin, useRequestPhoneOtp } from "../../hook/useAuth";
 import { logoutUser, type AuthResponse } from "../../api/authApi";
@@ -53,9 +54,12 @@ const LoginPage: React.FC = () => {
   const [countryCode, setCountryCode] = useState("NG");
   const [otpSent, setOtpSent] = useState(false);
   const [otpPhone, setOtpPhone] = useState("");
-  const [otp, setOtp] = useState("");
+  const [otpDigits, setOtpDigits] = useState<string[]>(Array(6).fill(""));
   const [resendIn, setResendIn] = useState(0);
   const [phoneError, setPhoneError] = useState("");
+  const [devCode, setDevCode] = useState<string | null>(null);
+  const [otpDelivery, setOtpDelivery] = useState<string | null>(null);
+  const otp = otpDigits.join("");
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -120,8 +124,10 @@ const LoginPage: React.FC = () => {
       {
         onSuccess: (res) => {
           setOtpPhone(phoneNumber);
-          setOtp("");
+          setOtpDigits(Array(6).fill(""));
           setOtpSent(true);
+          setDevCode(res?.devCode ?? null);
+          setOtpDelivery(res?.delivery ?? null);
           setResendIn(res?.resendAfterSeconds ?? 30);
           toast.success(res?.message || "Verification code sent.");
         },
@@ -178,6 +184,11 @@ const LoginPage: React.FC = () => {
   const isPhoneSubmitting = otpSent
     ? phoneLogin.isPending
     : requestPhoneOtp.isPending;
+  const otpPrompt = devCode
+    ? "Enter the 6-digit development code below."
+    : otpDelivery === "email"
+      ? "Enter the 6-digit verification code we sent to your email."
+      : `Enter the 6-digit verification code we sent to ${otpPhone}.`;
 
   return (
     <AuthLayout
@@ -190,35 +201,43 @@ const LoginPage: React.FC = () => {
       <form onSubmit={handleSubmit} className="space-y-4">
         {otpSent ? (
           <>
-            <p className="text-sm text-gray-600">
-              Enter the 6-digit verification code we sent to{" "}
-              <span className="font-semibold text-gray-900">{otpPhone}</span>.
-            </p>
+            <p className="text-sm text-gray-600">{otpPrompt}</p>
 
-            <InputField
-              label="Verification Code"
-              name="otp"
-              type="tel"
-              value={otp}
-              onChange={(e) => {
-                setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
-                if (phoneError) setPhoneError("");
-              }}
-              placeholder="123456"
-              maxLength={6}
-              autoComplete="one-time-code"
-              required
-              error={phoneError}
-              disabled={phoneLogin.isPending}
-            />
+            {devCode && (
+              <p className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
+                Development login code:{" "}
+                <span className="font-semibold">{devCode}</span>
+              </p>
+            )}
+
+            <div className="space-y-2">
+              <label className="block text-start text-sm font-medium text-black">
+                Verification Code <span className="text-red-500">*</span>
+              </label>
+              <OtpInput
+                length={6}
+                value={otpDigits}
+                onChange={(next) => {
+                  setOtpDigits(next);
+                  if (phoneError) setPhoneError("");
+                }}
+                hasError={Boolean(phoneError)}
+                disabled={phoneLogin.isPending}
+              />
+              {phoneError && (
+                <p className="text-center text-sm text-red-600">{phoneError}</p>
+              )}
+            </div>
 
             <div className="flex items-center justify-between gap-3 text-sm">
               <button
                 type="button"
                 onClick={() => {
                   setOtpSent(false);
-                  setOtp("");
+                  setOtpDigits(Array(6).fill(""));
                   setPhoneError("");
+                  setDevCode(null);
+                  setOtpDelivery(null);
                   setResendIn(0);
                 }}
                 className="text-gray-600 hover:text-gray-900"

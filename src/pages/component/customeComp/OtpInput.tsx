@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useCallback } from 'react';
+import React, { useRef, useEffect, useCallback } from "react";
 
 interface OtpInputProps {
   length?: number;
@@ -26,7 +26,7 @@ const OtpInput: React.FC<OtpInputProps> = ({
 
   /* Re-focus first box when cleared (e.g. on error reset or resend) */
   useEffect(() => {
-    if (value.every(d => d === '')) {
+    if (value.every((d) => d === "")) {
       inputRefs.current[0]?.focus();
     }
   }, [value]);
@@ -35,15 +35,21 @@ const OtpInput: React.FC<OtpInputProps> = ({
     inputRefs.current[Math.max(0, Math.min(length - 1, index))]?.focus();
   };
 
-  const commitOtp = useCallback((next: string[]) => {
-    onChange(next);
-    if (next.every(d => d !== '') && next.join('').length === length) {
-      onComplete?.(next.join(''));
-    }
-  }, [length, onChange, onComplete]);
+  const commitOtp = useCallback(
+    (next: string[]) => {
+      onChange(next);
+      if (next.every((d) => d !== "") && next.join("").length === length) {
+        onComplete?.(next.join(""));
+      }
+    },
+    [length, onChange, onComplete],
+  );
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>, index: number) => {
-    const digit = e.target.value.replace(/\D/g, '').slice(-1);
+  const handleChange = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    index: number,
+  ) => {
+    const digit = e.target.value.replace(/\D/g, "").slice(-1);
     const next = [...value];
     next[index] = digit;
     commitOtp(next);
@@ -52,29 +58,35 @@ const OtpInput: React.FC<OtpInputProps> = ({
 
   const handlePaste = (e: React.ClipboardEvent, index: number) => {
     e.preventDefault();
-    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, length);
+    const pasted = e.clipboardData
+      .getData("text")
+      .replace(/\D/g, "")
+      .slice(0, length);
     if (!pasted) return;
 
     const next = [...value];
-    pasted.split('').forEach((ch, i) => {
+    pasted.split("").forEach((ch, i) => {
       if (index + i < length) next[index + i] = ch;
     });
     commitOtp(next);
     focusBox(index + pasted.length);
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, index: number) => {
-    if (e.key === 'Backspace') {
+  const handleKeyDown = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    index: number,
+  ) => {
+    if (e.key === "Backspace") {
       if (value[index]) {
         const next = [...value];
-        next[index] = '';
+        next[index] = "";
         onChange(next);
       } else {
         focusBox(index - 1);
       }
-    } else if (e.key === 'ArrowLeft') {
+    } else if (e.key === "ArrowLeft") {
       focusBox(index - 1);
-    } else if (e.key === 'ArrowRight') {
+    } else if (e.key === "ArrowRight") {
       focusBox(index + 1);
     }
   };
@@ -84,20 +96,25 @@ const OtpInput: React.FC<OtpInputProps> = ({
       {value.map((digit, i) => (
         <input
           key={i}
-          ref={el => { inputRefs.current[i] = el; }}
+          ref={(el) => {
+            inputRefs.current[i] = el;
+          }}
           type="text"
           inputMode="numeric"
           maxLength={1}
           value={digit}
-          onChange={e => handleChange(e, i)}
-          onKeyDown={e => handleKeyDown(e, i)}
-          onPaste={e => handlePaste(e, i)}
+          onChange={(e) => handleChange(e, i)}
+          onKeyDown={(e) => handleKeyDown(e, i)}
+          onPaste={(e) => handlePaste(e, i)}
+          onFocus={(e) => e.target.select()}
           disabled={disabled}
           className={[
-            'otp-input',
-            digit.length > 0 ? 'otp-filled' : '',
-            hasError         ? 'otp-error'  : '',
-          ].filter(Boolean).join(' ')}
+            "otp-input",
+            digit.length > 0 ? "otp-filled" : "",
+            hasError ? "otp-error" : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
           aria-label={`OTP digit ${i + 1}`}
         />
       ))}
