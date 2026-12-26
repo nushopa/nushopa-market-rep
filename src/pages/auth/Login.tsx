@@ -1,96 +1,183 @@
-import React, { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { AxiosError } from "axios";
 import AuthLayout from "../component/layout/AuthLayout";
 import { InputField } from "../component/customeComp/InputField";
 import CustomButton from "../component/CustomButton";
-import { useLogin } from "../../hook/useAuth";
+import { usePhoneLogin, useRequestPhoneOtp } from "../../hook/useAuth";
 import { logoutUser, type AuthResponse } from "../../api/authApi";
 import { useAuth } from "../../context/AuthContext";
 import { normalizeUser } from "../../utils/normalizeUser";
 
 const MARKET_REP_ROLE = 6000;
 
+const COUNTRY_CODES = [
+  { code: "NG", flag: "🇳🇬", name: "Nigeria", dial: "+234" },
+  { code: "GH", flag: "🇬🇭", name: "Ghana", dial: "+233" },
+  { code: "KE", flag: "🇰🇪", name: "Kenya", dial: "+254" },
+  { code: "ZA", flag: "🇿🇦", name: "South Africa", dial: "+27" },
+  { code: "US", flag: "🇺🇸", name: "United States", dial: "+1" },
+  { code: "CA", flag: "🇨🇦", name: "Canada", dial: "+1" },
+  { code: "GB", flag: "🇬🇧", name: "United Kingdom", dial: "+44" },
+  { code: "IN", flag: "🇮🇳", name: "India", dial: "+91" },
+  { code: "AE", flag: "🇦🇪", name: "United Arab Emirates", dial: "+971" },
+];
+
+const buildPhoneNumber = (countryCode: string, rawPhone: string) => {
+  const country =
+    COUNTRY_CODES.find((item) => item.code === countryCode) || COUNTRY_CODES[0];
+  const local = String(rawPhone || "")
+    .replace(/\D/g, "")
+    .replace(/^0+/, "");
+  if (!local) return { error: "Phone number is required." };
+  if (country.code === "NG") {
+    if (!/^[789][01]\d{8}$/.test(local)) {
+      return { error: "Enter a valid Nigerian phone number." };
+    }
+  } else {
+    const digits = `${country.dial}${local}`.replace(/\D/g, "");
+    if (digits.length < 8 || digits.length > 15) {
+      return { error: "Enter a valid phone number." };
+    }
+  }
+  return { phoneNumber: `${country.dial}${local}` };
+};
+
 interface ApiErrorResponse {
   message?: string;
 }
 
 const LoginPage: React.FC = () => {
-  const [formData, setFormData] = useState({ email: "", password: "" });
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [phone, setPhone] = useState("");
+  const [countryCode, setCountryCode] = useState("NG");
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpPhone, setOtpPhone] = useState("");
+  const [otp, setOtp] = useState("");
+  const [resendIn, setResendIn] = useState(0);
+  const [phoneError, setPhoneError] = useState("");
+
   const navigate = useNavigate();
   const location = useLocation();
   const { setUser } = useAuth();
 
-  const login = useLogin();
+  const requestPhoneOtp = useRequestPhoneOtp();
+  const phoneLogin = usePhoneLogin();
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
-    if (errors[name]) setErrors((prev) => ({ ...prev, [name]: "" }));
+  useEffect(() => {
+    if (resendIn <= 0) return undefined;
+    const timer = setTimeout(() => {
+      setResendIn((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [resendIn]);
+
+  const finishLogin = async (data: AuthResponse) => {
+    const role = data?.user?.role;
+    if (role !== MARKET_REP_ROLE) {
+      await logoutUser().catch(() => {});
+      // iOS keeps the token in localStorage; drop it so it cannot linger.
+      localStorage.removeItem("token");
+      localStorage.removeItem("userId");
+      localStorage.removeItem("authUser");
+      setUser(null);
+
+      toast.error(
+        "Access denied. This portal is for Market Representatives only.",
+      );
+      return;
+    }
+    const normalizedUser = data?.user ? normalizeUser(data.user) : null;
+    if (normalizedUser) {
+      setUser(normalizedUser);
+    }
+
+    toast.success("Login successful!");
+
+    if (normalizedUser?.profile_completed) {
+      const from = location.state?.from;
+      const target =
+        typeof from === "string" &&
+        from.startsWith("/") &&
+        !from.startsWith("//")
+          ? from
+          : "/dashboard";
+      navigate(target, { replace: true });
+    } else {
+      navigate("/profile", {
+        replace: true,
+        state: { returnTo: location.state?.from },
+      });
+    }
   };
 
-  const validate = (): boolean => {
-    const next: Record<string, string> = {};
-    if (!formData.email.trim()) next.email = "Email is required.";
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email))
-      next.email = "Enter a valid email address.";
-    if (!formData.password.trim()) next.password = "Password is required.";
-    setErrors(next);
-    return Object.keys(next).length === 0;
+  const requestPhoneCode = (phoneNumber: string) => {
+    if (requestPhoneOtp.isPending) return;
+    setPhoneError("");
+
+    requestPhoneOtp.mutate(
+      { phoneNumber, scope: "market_rep" },
+      {
+        onSuccess: (res) => {
+          setOtpPhone(phoneNumber);
+          setOtp("");
+          setOtpSent(true);
+          setResendIn(res?.resendAfterSeconds ?? 30);
+          toast.success(res?.message || "Verification code sent.");
+        },
+        onError: (err: AxiosError<ApiErrorResponse>) => {
+          setPhoneError(
+            err?.response?.data?.message ||
+              "Unable to send verification code. Please try again.",
+          );
+        },
+      },
+    );
+  };
+
+  const handleVerifyPhone = () => {
+    if (phoneLogin.isPending) return;
+    if (!/^\d{6}$/.test(otp)) {
+      setPhoneError("Enter the 6-digit verification code.");
+      return;
+    }
+
+    setPhoneError("");
+    phoneLogin.mutate(
+      { phoneNumber: otpPhone, otp, scope: "market_rep" },
+      {
+        onSuccess: async (data: AuthResponse) => {
+          await finishLogin(data);
+        },
+        onError: (err: AxiosError<ApiErrorResponse>) => {
+          setPhoneError(
+            err?.response?.data?.message ||
+              "Invalid or expired verification code.",
+          );
+        },
+      },
+    );
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validate()) return;
-
-    login.mutate(formData, {
-      onSuccess: async (data: AuthResponse) => {
-        const role = data?.user?.role;
-        if (role !== MARKET_REP_ROLE) {
-          await logoutUser().catch(() => {});
-          // iOS keeps the token in localStorage; drop it so it cannot linger.
-          localStorage.removeItem("token");
-          localStorage.removeItem("userId");
-          localStorage.removeItem("authUser");
-          setUser(null);
-
-          toast.error(
-            "Access denied. This portal is for Market Representatives only.",
-          );
-          return;
-        }
-        const normalizedUser = data?.user ? normalizeUser(data.user) : null;
-        if (normalizedUser) {
-          setUser(normalizedUser);
-        }
-
-        toast.success("Login successful!");
-
-        if (normalizedUser?.profile_completed) {
-          const from = location.state?.from;
-          const target =
-            typeof from === "string" &&
-            from.startsWith("/") &&
-            !from.startsWith("//")
-              ? from
-              : "/dashboard";
-          navigate(target, { replace: true });
-        } else {
-          navigate("/profile", {
-            replace: true,
-            state: { returnTo: location.state?.from },
-          });
-        }
-      },
-      onError: (err: AxiosError<ApiErrorResponse>) => {
-        toast.error(
-          err?.response?.data?.message || "Invalid email or password.",
-        );
-      },
-    });
+    if (otpSent) {
+      handleVerifyPhone();
+      return;
+    }
+    if (requestPhoneOtp.isPending) return;
+    setPhoneError("");
+    const built = buildPhoneNumber(countryCode, phone);
+    if (built.error) {
+      setPhoneError(built.error);
+      return;
+    }
+    requestPhoneCode(built.phoneNumber!);
   };
+
+  const isPhoneSubmitting = otpSent
+    ? phoneLogin.isPending
+    : requestPhoneOtp.isPending;
 
   return (
     <AuthLayout
@@ -101,48 +188,120 @@ const LoginPage: React.FC = () => {
       formSide="left"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <InputField
-          label="Email Address"
-          name="email"
-          type="email"
-          value={formData.email}
-          onChange={handleInputChange}
-          placeholder="john.doe@example.com"
-          required
-          error={errors.email}
-          disabled={login.isPending}
-          autoComplete="email"
-        />
+        {otpSent ? (
+          <>
+            <p className="text-sm text-gray-600">
+              Enter the 6-digit verification code we sent to{" "}
+              <span className="font-semibold text-gray-900">{otpPhone}</span>.
+            </p>
 
-        <InputField
-          label="Password"
-          name="password"
-          type="password"
-          value={formData.password}
-          onChange={handleInputChange}
-          placeholder="Enter your password"
-          required
-          error={errors.password}
-          disabled={login.isPending}
-          autoComplete="current-password"
-        />
+            <InputField
+              label="Verification Code"
+              name="otp"
+              type="tel"
+              value={otp}
+              onChange={(e) => {
+                setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
+                if (phoneError) setPhoneError("");
+              }}
+              placeholder="123456"
+              maxLength={6}
+              autoComplete="one-time-code"
+              required
+              error={phoneError}
+              disabled={phoneLogin.isPending}
+            />
 
-        <div className="flex justify-end">
-          <Link
-            to="/forgot-password"
-            className="text-sm text-[#0F8128] font-medium hover:underline"
-          >
-            Forgot password?
-          </Link>
-        </div>
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <button
+                type="button"
+                onClick={() => {
+                  setOtpSent(false);
+                  setOtp("");
+                  setPhoneError("");
+                  setResendIn(0);
+                }}
+                className="text-gray-600 hover:text-gray-900"
+              >
+                Use a different number
+              </button>
+              {resendIn > 0 ? (
+                <span className="text-gray-500">
+                  Resend code in {resendIn}s
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => requestPhoneCode(otpPhone)}
+                  disabled={requestPhoneOtp.isPending}
+                  className="text-[#0F8128] font-semibold hover:underline disabled:opacity-50"
+                >
+                  {requestPhoneOtp.isPending ? "Sending..." : "Resend code"}
+                </button>
+              )}
+            </div>
 
-        <CustomButton
-          type="submit"
-          isLoading={login.isPending}
-          loadingText="Signing in..."
-        >
-          Sign In
-        </CustomButton>
+            <CustomButton
+              type="submit"
+              isLoading={phoneLogin.isPending}
+              loadingText="Verifying..."
+            >
+              Verify &amp; Login
+            </CustomButton>
+          </>
+        ) : (
+          <>
+            <p className="text-center text-sm text-gray-600">
+              Let&apos;s start with your phone number
+            </p>
+
+            <div className="flex items-start gap-2">
+              <select
+                aria-label="Country code"
+                value={countryCode}
+                onChange={(e) => {
+                  setCountryCode(e.target.value);
+                  if (phoneError) setPhoneError("");
+                }}
+                className="h-[38px] w-[112px] shrink-0 rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+              >
+                {COUNTRY_CODES.map((country) => (
+                  <option key={country.code} value={country.code}>
+                    {country.flag} {country.dial}
+                  </option>
+                ))}
+              </select>
+              <div className="flex-1">
+                <InputField
+                  name="phone"
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => {
+                    setPhone(e.target.value);
+                    if (phoneError) setPhoneError("");
+                  }}
+                  placeholder="Enter phone number"
+                  autoComplete="tel-national"
+                  required
+                  error={phoneError}
+                  disabled={requestPhoneOtp.isPending}
+                />
+              </div>
+            </div>
+
+            <p className="text-sm text-gray-500">
+              We&apos;ll send a 6-digit verification code to this number.
+            </p>
+
+            <CustomButton
+              type="submit"
+              isLoading={isPhoneSubmitting}
+              loadingText="Sending..."
+            >
+              Login
+            </CustomButton>
+          </>
+        )}
       </form>
     </AuthLayout>
   );

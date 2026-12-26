@@ -40,6 +40,12 @@ export interface AuthResponse {
   user?: ApiAuthUser;
 }
 
+export interface PhoneOtpResponse {
+  message: string;
+  expiresInSeconds?: number;
+  resendAfterSeconds?: number;
+}
+
 export interface UpdateMarketRepProfileResponse {
   success: boolean;
   message: string;
@@ -76,6 +82,20 @@ export const login = async (data: {
   password: string;
 }): Promise<AuthResponse> =>
   (await api.post<AuthResponse>("/login", data)).data;
+
+export const requestPhoneOtp = async (data: {
+  phoneNumber: string;
+  scope: "market_rep";
+}): Promise<PhoneOtpResponse> =>
+  (await api.post<PhoneOtpResponse>("/auth/phone-login/request-otp", data))
+    .data;
+
+export const verifyPhoneOtp = async (data: {
+  phoneNumber: string;
+  otp: string;
+  scope: "market_rep";
+}): Promise<AuthResponse> =>
+  (await api.post<AuthResponse>("/auth/phone-login/verify-otp", data)).data;
 
 export const forgotPassword = async (email: string): Promise<AuthResponse> =>
   (await api.post<AuthResponse>("/customers/forget", { email })).data;
